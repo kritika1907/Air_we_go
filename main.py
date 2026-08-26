@@ -320,34 +320,153 @@ with tabs[3]:
 # ═════════════════════════════════════════════════════════════════════════════
 # TAB 5 — Map
 # ═════════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
+# TAB 5 — Map
+# ═════════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
+# TAB 5 — Global AQI Map
+# ═════════════════════════════════════════════════════════════════════════════
+
 with tabs[4]:
     st.header("🌍 Global AQI Map")
 
-    latest = (df_raw.sort_values("date")
-              .groupby("city")
-              .last()
-              .reset_index()[["city", "country", "lat", "lon", "aqi", "aqi_category"]])
-
-    fig = px.scatter_mapbox(
-        latest, lat="lat", lon="lon",
-        color="aqi", size="aqi",
-        hover_name="city",
-        hover_data={
-            "country": True, "aqi": True, "aqi_category": True,
-            "lat": False, "lon": False,
-        },
-        color_continuous_scale="RdYlGn_r",
-        size_max=35, zoom=1.2,
-        mapbox_style="carto-darkmatter",
-        title="Latest AQI — 30 Global Cities",
+    # -------------------------------------------------------------------------
+    # Get the latest AQI observation for each city
+    # -------------------------------------------------------------------------
+    latest = (
+        df_raw
+        .sort_values("date")
+        .groupby("city")
+        .last()
+        .reset_index()
     )
-    fig.update_layout(height=550, margin={"r": 0, "t": 40, "l": 0, "b": 0})
-    st.plotly_chart(fig, use_container_width=True)
 
-    st.dataframe(
-        latest.sort_values("aqi", ascending=False).reset_index(drop=True),
-        use_container_width=True, hide_index=True,
+    # -------------------------------------------------------------------------
+    # Keep only the columns required for the map
+    # -------------------------------------------------------------------------
+    required_columns = [
+        "city",
+        "country",
+        "lat",
+        "lon",
+        "aqi",
+        "aqi_category"
+    ]
+
+    latest = latest[required_columns].copy()
+
+    # -------------------------------------------------------------------------
+    # Convert map-related columns to numeric
+    # -------------------------------------------------------------------------
+    latest["lat"] = pd.to_numeric(
+        latest["lat"],
+        errors="coerce"
     )
+
+    latest["lon"] = pd.to_numeric(
+        latest["lon"],
+        errors="coerce"
+    )
+
+    latest["aqi"] = pd.to_numeric(
+        latest["aqi"],
+        errors="coerce"
+    )
+
+    # -------------------------------------------------------------------------
+    # Remove invalid/missing values
+    # -------------------------------------------------------------------------
+    latest = latest.dropna(
+        subset=["lat", "lon", "aqi"]
+    )
+
+    # Keep only valid geographic coordinates
+    latest = latest[
+        (latest["lat"] >= -90) &
+        (latest["lat"] <= 90) &
+        (latest["lon"] >= -180) &
+        (latest["lon"] <= 180)
+    ]
+
+    # -------------------------------------------------------------------------
+    # Display message if no valid data is available
+    # -------------------------------------------------------------------------
+    if latest.empty:
+
+        st.warning(
+            "No valid location/AQI data is available to display on the map."
+        )
+
+    else:
+
+        # ---------------------------------------------------------------------
+        # Interactive AQI Map
+        # Plotly 6.x uses scatter_map instead of scatter_mapbox
+        # ---------------------------------------------------------------------
+        fig = px.scatter_map(
+            latest,
+            lat="lat",
+            lon="lon",
+            color="aqi",
+            size="aqi",
+            hover_name="city",
+            hover_data={
+                "country": True,
+                "aqi": True,
+                "aqi_category": True,
+                "lat": False,
+                "lon": False,
+            },
+            color_continuous_scale="RdYlGn_r",
+            size_max=35,
+            zoom=1.2,
+            map_style="carto-darkmatter",
+            title="Latest AQI — Global Cities",
+        )
+
+        # ---------------------------------------------------------------------
+        # Map layout
+        # ---------------------------------------------------------------------
+        fig.update_layout(
+            height=550,
+            margin={
+                "r": 0,
+                "t": 50,
+                "l": 0,
+                "b": 0
+            },
+        )
+
+        # ---------------------------------------------------------------------
+        # Display map
+        # ---------------------------------------------------------------------
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+        # ---------------------------------------------------------------------
+        # AQI Summary
+        # ---------------------------------------------------------------------
+        st.subheader("📊 Latest AQI by City")
+
+        display_df = (
+            latest
+            .sort_values(
+                "aqi",
+                ascending=False
+            )
+            .reset_index(drop=True)
+        )
+
+        # ---------------------------------------------------------------------
+        # Display table
+        # ---------------------------------------------------------------------
+        st.dataframe(
+            display_df,
+            use_container_width=True,
+            hide_index=True,
+        )
 
 # ═════════════════════════════════════════════════════════════════════════════
 # TAB 6 — News NLP
